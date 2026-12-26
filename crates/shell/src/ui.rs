@@ -59,6 +59,12 @@ pub mod g {
     pub const HEADPHONES: char = '\u{E7F6}';
     pub const SPEAKER: char = '\u{E7F5}';
     pub const KEYBOARD: char = '\u{E765}';
+    /// Phone (Segoe Fluent / BatteryHub `DeviceKind::Phone`).
+    pub const PHONE: char = '\u{E8EA}';
+    /// Mouse (Segoe Fluent / BatteryHub `DeviceKind::Mouse`).
+    pub const MOUSE: char = '\u{E962}';
+    /// Gamepad / controller.
+    pub const GAMEPAD: char = '\u{E7FC}';
     pub const PERSON: char = '\u{E77B}';
     pub const BRUSH: char = '\u{E771}';
     pub const APPS: char = '\u{E71D}';

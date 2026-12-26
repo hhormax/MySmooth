@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,6 +32,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked --keep-going
       - run: cargo test --workspace --locked
 
+  # Downloadable smooth.exe from the Actions tab (Artifacts → smooth-x64).
   release:
     runs-on: windows-latest
     steps:
@@ -42,3 +44,5 @@ jobs:
         with:
           name: smooth-x64
           path: target/release/smooth.exe
+          if-no-files-found: error
+          retention-days: 14

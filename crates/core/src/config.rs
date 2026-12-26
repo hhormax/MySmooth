@@ -104,6 +104,8 @@ pub enum Island {
     ScreenTime,
     Wallpaper,
     Tray,
+    /// Wireless device batteries from BatteryHub's tray icons.
+    Devices,
     ShowDesktop,
 }
 
@@ -121,6 +123,7 @@ impl Island {
         Island::ScreenTime,
         Island::Wallpaper,
         Island::Tray,
+        Island::Devices,
         Island::ShowDesktop,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
@@ -557,5 +560,13 @@ mod tests {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+
+    #[test]
+    fn device_batteries_island_is_opt_in() {
+        assert!(!Config::default().bar.order.contains(&Island::Devices));
+        let c = Config::parse("[bar]\norder = [\"devices\", \"status\", \"pill\", \"apps\"]\n");
+        assert!(c.bar.order.contains(&Island::Devices));
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 }

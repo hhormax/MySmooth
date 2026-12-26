@@ -102,6 +102,7 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Devices => smooth_core::batteryhub::tip_lines(&hub_devices(st)),
         _ => String::new(),
     }
 }
@@ -140,7 +141,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::Status | Island::Apps | Island::Tray => None,
+        Island::Status | Island::Apps | Island::Tray | Island::Devices => None,
     }
 }
 
@@ -267,6 +268,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
+        Island::Devices => return devices(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
@@ -443,6 +445,48 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         _ => {}
     }
     f.gap(14.0);
+}
+
+/// BatteryHub tray icons → monochrome glyph + percent, matching the native bar gauges.
+fn hub_devices(st: &State) -> Vec<smooth_core::batteryhub::Device> {
+    use smooth_core::batteryhub::{devices_from_tray, TrayHint};
+    devices_from_tray(st.tray.iter().map(|t| TrayHint { pin_key: &t.pin_key, tip: &t.tip, hidden: t.hidden }))
+}
+
+fn devices(f: &mut Flow, st: &State) {
+    let list = hub_devices(st);
+    if list.is_empty() {
+        return;
+    }
+    let c = f.c;
+    f.gap(10.0);
+    let from = f.x;
+    for (i, d) in list.iter().enumerate() {
+        if i > 0 {
+            f.gap(14.0);
+        }
+        let color = if d.percent <= 10 && !d.charging && !d.full {
+            c.bad
+        } else if d.percent <= 20 && !d.charging && !d.full {
+            c.warn
+        } else if d.charging {
+            c.good
+        } else {
+            c.text
+        };
+        f.icon(d.kind.glyph(), 15.0, if d.asleep { c.dim } else { color });
+        f.gap(6.0);
+        f.sized(&smooth_core::i18n::percent(d.percent), "88%", 13.0, 600, if d.asleep { c.dim } else { color });
+    }
+    let to = f.x;
+    f.gap(14.0);
+    if let Some(ui) = &mut f.ui {
+        let tip = smooth_core::batteryhub::tip_lines(&list);
+        let s = ui.spot(rect(from, 4.0, to - from, f.h - 8.0), tr("Device batteries"), 16.0, Act::None);
+        s.detail = tip.clone();
+        s.tip = Some(tip);
+        s.alt = Act::Open(What::Menu(Menu::Bar));
+    }
 }
 
 /// Seconds since 1970 in UTC; the state keeps local time.
