@@ -96,6 +96,44 @@ pub fn reg_keys(root: HKEY, path: &str) -> Vec<String> {
     }
     out
 }
+/// Every `REG_SZ` / `REG_EXPAND_SZ` value under a key as `(name, text)`.
+pub fn reg_sz_values(root: HKEY, path: &str) -> Vec<(String, String)> {
+    let mut out = vec![];
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_err() {
+            return out;
+        }
+        let (mut max_name, mut max_data) = (0u32, 0u32);
+        let _ = RegQueryInfoKeyW(k, None, None, None, None, None, None, None, Some(&mut max_name), Some(&mut max_data), None, None);
+        let mut name = vec![0u16; max_name as usize + 2];
+        let mut data = vec![0u8; max_data as usize + 4];
+        let mut i = 0u32;
+        loop {
+            let mut name_len = name.len() as u32;
+            let mut ty = 0u32;
+            let mut data_len = data.len() as u32;
+            let r = RegEnumValueW(k, i, Some(PWSTR(name.as_mut_ptr())), &mut name_len, None, Some(&mut ty), Some(data.as_mut_ptr()), Some(&mut data_len));
+            if r == ERROR_MORE_DATA && name.len() < 1 << 16 {
+                name.resize(name.len() * 2 + 64, 0);
+                data.resize(data.len() * 2 + 256, 0);
+                continue;
+            }
+            if r != ERROR_SUCCESS {
+                break;
+            }
+            i += 1;
+            if ty != REG_SZ.0 && ty != REG_EXPAND_SZ.0 {
+                continue;
+            }
+            let n = String::from_utf16_lossy(&name[..name_len as usize]);
+            let w: Vec<u16> = data[..data_len as usize].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+            out.push((n, text(&w)));
+        }
+        let _ = RegCloseKey(k);
+    }
+    out
+}
 pub fn reg_text(root: HKEY, path: &str, name: &str) -> Option<String> {
     let b = reg_bytes(root, path, name)?;
     Some(text(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()))

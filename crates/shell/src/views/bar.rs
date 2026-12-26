@@ -450,7 +450,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
 /// BatteryHub tray icons → monochrome glyph + percent, matching the native bar gauges.
 fn hub_devices(st: &State) -> Vec<smooth_core::batteryhub::Device> {
     use smooth_core::batteryhub::{devices_from_tray, TrayHint};
-    devices_from_tray(st.tray.iter().map(|t| TrayHint { pin_key: &t.pin_key, tip: &t.tip, hidden: t.hidden }))
+    let known = smooth_platform::batteryhub::known_kinds();
+    devices_from_tray(st.tray.iter().map(|t| TrayHint { pin_key: &t.pin_key, tip: &t.tip, hidden: t.hidden }), &known)
 }
 
 fn device_glyph(kind: smooth_core::batteryhub::Kind) -> char {
@@ -488,7 +489,9 @@ fn devices(f: &mut Flow, st: &State) {
         } else {
             c.text
         };
-        f.icon(device_glyph(d.kind), 15.0, if d.asleep { c.dim } else { color });
+        // Outline phone/mouse glyphs need a touch more size than filled battery bars to stay
+        // legible next to the percent (matches BatteryHub's own strip proportions).
+        f.icon(device_glyph(d.kind), 16.0, if d.asleep { c.dim } else { color });
         f.gap(6.0);
         f.sized(&smooth_core::i18n::percent(d.percent), "88%", 13.0, 600, if d.asleep { c.dim } else { color });
     }
