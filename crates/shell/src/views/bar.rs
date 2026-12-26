@@ -453,6 +453,20 @@ fn hub_devices(st: &State) -> Vec<smooth_core::batteryhub::Device> {
     devices_from_tray(st.tray.iter().map(|t| TrayHint { pin_key: &t.pin_key, tip: &t.tip, hidden: t.hidden }))
 }
 
+fn device_glyph(kind: smooth_core::batteryhub::Kind) -> char {
+    use smooth_core::batteryhub::Kind;
+    match kind {
+        Kind::Phone => g::PHONE,
+        Kind::Mouse => g::MOUSE,
+        Kind::Headphones => g::HEADPHONES,
+        Kind::Keyboard => g::KEYBOARD,
+        Kind::Gamepad => g::GAMEPAD,
+        Kind::Microphone => g::MIC,
+        Kind::Speaker => g::SPEAKER,
+        Kind::Other => g::BATTERY[10],
+    }
+}
+
 fn devices(f: &mut Flow, st: &State) {
     let list = hub_devices(st);
     if list.is_empty() {
@@ -474,7 +488,7 @@ fn devices(f: &mut Flow, st: &State) {
         } else {
             c.text
         };
-        f.icon(d.kind.glyph(), 15.0, if d.asleep { c.dim } else { color });
+        f.icon(device_glyph(d.kind), 15.0, if d.asleep { c.dim } else { color });
         f.gap(6.0);
         f.sized(&smooth_core::i18n::percent(d.percent), "88%", 13.0, 600, if d.asleep { c.dim } else { color });
     }
