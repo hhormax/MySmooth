@@ -1,12 +1,27 @@
 //! Which media session the pill should follow: music first, or a chosen app.
 
+/// How strongly a session counts as music. Known apps outrank Windows' playback type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Other = 0,
+    /// `MediaPlaybackType::Music`, but not a browser or video player.
+    Typed = 1,
+    /// Recognized music app by name.
+    Known = 2,
+}
+
 /// One session that can be shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
     pub app: String,
     pub playing: bool,
-    /// Music by name, or by what Windows said about the session.
-    pub music: bool,
+    pub kind: Kind,
+}
+
+impl Candidate {
+    pub fn music(&self) -> bool {
+        self.kind != Kind::Other
+    }
 }
 
 /// Empty means automatic: prefer music players over browsers and video.
@@ -14,12 +29,89 @@ pub fn automatic(preferred: &str) -> bool {
     preferred.trim().is_empty()
 }
 
+fn fold_case(s: &str) -> String {
+    s.to_lowercase()
+}
+
+fn leaf(app: &str) -> String {
+    let s = fold_case(app);
+    s.rsplit(['\\', '/', '!']).next().unwrap_or(&s).to_string()
+}
+
+/// Browsers (incl. Chromium hosts that claim every tab is “music”).
+pub fn is_browser(app: &str) -> bool {
+    let s = fold_case(app);
+    let leaf = leaf(app);
+    // Firefox's classic AUMID is a hex id without "firefox" in it.
+    if s.contains("308046b0af4a39cb") {
+        return true;
+    }
+    const NEEDLES: &[&str] = &[
+        "chrome",
+        "msedge",
+        "microsoftedge",
+        "firefox",
+        "opera",
+        "brave",
+        "vivaldi",
+        "chromium",
+        "browser.yandex",
+        "yandexbrowser",
+        "yandex.browser",
+        "yandexbrowserprivate",
+        "microsoft.microsoftedge",
+        "googlechrome",
+        "iexplore",
+        "waterfox",
+        "librewolf",
+        "floorp",
+        "thorium",
+        "ungoogled",
+        "arc.exe",
+    ];
+    NEEDLES.iter().any(|n| leaf.contains(n) || s.contains(n))
+        // "Yandex" alone is ambiguous (Music vs Browser).
+        || leaf.contains("браузер")
+        || (leaf.contains("yandex") && leaf.contains("browser"))
+}
+
+/// Generic video players — never treat their playback type as music.
+pub fn is_video_player(app: &str) -> bool {
+    let s = fold_case(app);
+    let leaf = leaf(app);
+    const NEEDLES: &[&str] = &[
+        "vlc",
+        "mpv",
+        "movies.and.tv",
+        "zunevideo",
+        "microsoft.zunevideo",
+        "video.ui",
+        "netflix",
+        "primevideo",
+        "disney",
+        "hbomax",
+        "potplayer",
+        "mpc-hc",
+        "mpc-be",
+        "kodi",
+        "plex.exe",
+        "jellyfin",
+        "quicktime",
+        "realplayer",
+        "gomplayer",
+        "kmplayer",
+    ];
+    NEEDLES.iter().any(|n| leaf.contains(n) || s.contains(n))
+}
+
 /// Known music apps by the names Windows puts on their media sessions (AUMID / exe).
 /// Browsers and generic video hosts are deliberately left out.
 pub fn looks_like_music(app: &str) -> bool {
-    let s = app.to_ascii_lowercase();
-    // Strip path; keep the last segment for `C:\…\Spotify.exe`.
-    let leaf = s.rsplit(['\\', '/', '!']).next().unwrap_or(&s);
+    if is_browser(app) || is_video_player(app) {
+        return false;
+    }
+    let s = fold_case(app);
+    let leaf = leaf(app);
     const NEEDLES: &[&str] = &[
         "spotify",
         "yandex.music",
@@ -30,7 +122,7 @@ pub fn looks_like_music(app: &str) -> bool {
         "foobar",
         "musicbee",
         "wmplayer",
-        "microsoft.zune", // Groove / Movies & TV music branding; Groove Music AUMID
+        "zunemusic", // Groove Music; not ZuneVideo
         "applemusic",
         "itunes",
         "amazonmusic",
@@ -62,19 +154,35 @@ pub fn looks_like_music(app: &str) -> bool {
         "anghami",
         "pandora",
         "iheart",
-        "audible", // audiobooks still “audio first”
+        "audible",
         "pocketcasts",
         "overcast",
         "castro",
         "spotifyab",
     ];
-    NEEDLES.iter().any(|n| leaf.contains(n) || s.contains(n))
+    if NEEDLES.iter().any(|n| leaf.contains(n) || s.contains(n)) {
+        return true;
+    }
+    // Desktop shells often localize the exe (e.g. «Яндекс Музыка.exe»).
+    leaf.contains("music") || leaf.contains("музык") || s.contains("музык")
+}
+
+/// Combine the app name with Windows' playback type. Browsers/video never get Typed.
+pub fn classify(app: &str, playback_is_music: bool) -> Kind {
+    if looks_like_music(app) {
+        Kind::Known
+    } else if playback_is_music && !is_browser(app) && !is_video_player(app) {
+        Kind::Typed
+    } else {
+        Kind::Other
+    }
 }
 
 /// Whose session to watch.
 ///
 /// - Non-empty `preferred` that is still among the candidates wins.
-/// - Otherwise: playing music → any music → Windows `current` if present → any playing → first → `current`.
+/// - Otherwise: playing Known → any Known → playing Typed → any Typed →
+///   Windows `current` if present → any playing → first → `current`.
 pub fn choose<'a>(candidates: &'a [Candidate], preferred: &str, current: &str) -> &'a str {
     if candidates.is_empty() {
         return current;
@@ -84,12 +192,20 @@ pub fn choose<'a>(candidates: &'a [Candidate], preferred: &str, current: &str) -
             return &c.app;
         }
     }
-    let music = |c: &&Candidate| c.music;
-    if let Some(c) = candidates.iter().filter(music).find(|c| c.playing) {
-        return &c.app;
+    let pick = |kind: Kind, need_playing: bool| {
+        candidates.iter().find(|c| c.kind == kind && (!need_playing || c.playing)).map(|c| c.app.as_str())
+    };
+    if let Some(a) = pick(Kind::Known, true) {
+        return a;
     }
-    if let Some(c) = candidates.iter().find(music) {
-        return &c.app;
+    if let Some(a) = pick(Kind::Known, false) {
+        return a;
+    }
+    if let Some(a) = pick(Kind::Typed, true) {
+        return a;
+    }
+    if let Some(a) = pick(Kind::Typed, false) {
+        return a;
     }
     if candidates.iter().any(|c| c.app == current) {
         return current;
@@ -104,8 +220,8 @@ pub fn choose<'a>(candidates: &'a [Candidate], preferred: &str, current: &str) -
 mod tests {
     use super::*;
 
-    fn c(app: &str, playing: bool, music: bool) -> Candidate {
-        Candidate { app: app.into(), playing, music }
+    fn c(app: &str, playing: bool, kind: Kind) -> Candidate {
+        Candidate { app: app.into(), playing, kind }
     }
 
     #[test]
@@ -115,6 +231,8 @@ mod tests {
             "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
             "Yandex.Music",
             "ru.yandex.desktop.music",
+            "Яндекс Музыка.exe",
+            "яНДЕКС мУЗЫКА.EXE",
             "AIMP.exe",
             "foobar2000.exe",
             "MusicBee.exe",
@@ -128,48 +246,113 @@ mod tests {
             "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic",
             "com.vk.music",
             "YouTubeMusic",
+            "Some Local Music Player.exe",
         ] {
             assert!(looks_like_music(a), "{a}");
+            assert_eq!(classify(a, false), Kind::Known, "{a}");
         }
-        for a in ["chrome.exe", "msedge.exe", "firefox.exe", "Movies.and.TV", "vlc.exe", "mpv.exe"] {
+    }
+
+    #[test]
+    fn browsers_and_video_are_never_music_by_type() {
+        for a in [
+            "chrome.exe",
+            "Google Chrome",
+            "msedge.exe",
+            "Microsoft.MicrosoftEdge_8wekyb3d8bbwe!MicrosoftEdge",
+            "firefox.exe",
+            "308046B0AF4A39CB",
+            "opera.exe",
+            "brave.exe",
+            "vivaldi.exe",
+            "chromium.exe",
+            "browser.yandex",
+            "YandexBrowser.exe",
+            "Яндекс Браузер.exe",
+            "vlc.exe",
+            "mpv.exe",
+            "Movies.and.TV",
+            "Microsoft.ZuneVideo_8wekyb3d8bbwe!Microsoft.ZuneVideo",
+        ] {
             assert!(!looks_like_music(a), "{a}");
+            assert_eq!(classify(a, true), Kind::Other, "{a} must ignore PlaybackType::Music");
         }
-        assert!(!looks_like_music("Google Chrome"));
-        assert!(!looks_like_music("Microsoft.MicrosoftEdge_8wekyb3d8bbwe!MicrosoftEdge"));
+    }
+
+    #[test]
+    fn zune_music_not_zune_video() {
+        assert!(looks_like_music("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"));
+        assert!(!looks_like_music("Microsoft.ZuneVideo_8wekyb3d8bbwe!Microsoft.ZuneVideo"));
+        assert!(!looks_like_music("Microsoft.Zune_8wekyb3d8bbwe!Something"));
+    }
+
+    #[test]
+    fn typed_music_only_for_unknown_non_browser_apps() {
+        assert_eq!(classify("MysteryPlayer.exe", true), Kind::Typed);
+        assert_eq!(classify("MysteryPlayer.exe", false), Kind::Other);
+        assert_eq!(classify("chrome.exe", true), Kind::Other);
+    }
+
+    #[test]
+    fn known_music_outranks_typed_music() {
+        let all = [
+            c("chrome.exe", true, Kind::Other),
+            c("UnknownPlayer.exe", true, Kind::Typed),
+            c("Spotify.exe", false, Kind::Known),
+        ];
+        assert_eq!(choose(&all, "", "chrome.exe"), "Spotify.exe");
+        let playing_typed_and_known = [
+            c("UnknownPlayer.exe", true, Kind::Typed),
+            c("AIMP.exe", true, Kind::Known),
+        ];
+        assert_eq!(choose(&playing_typed_and_known, "", "UnknownPlayer.exe"), "AIMP.exe");
+    }
+
+    #[test]
+    fn typed_music_beats_browser_when_no_known_app() {
+        let all = [c("chrome.exe", true, Kind::Other), c("RadioThing.exe", false, Kind::Typed)];
+        assert_eq!(choose(&all, "", "chrome.exe"), "RadioThing.exe");
+    }
+
+    #[test]
+    fn browser_claiming_music_type_loses_to_real_player() {
+        // Chromium reports Music for YouTube; still Other after classify.
+        assert_eq!(classify("chrome.exe", true), Kind::Other);
+        let all = [c("chrome.exe", true, Kind::Other), c("Яндекс Музыка.exe", true, Kind::Known)];
+        assert_eq!(choose(&all, "", "chrome.exe"), "Яндекс Музыка.exe");
     }
 
     #[test]
     fn automatic_prefers_playing_music_over_browser() {
-        let all = [c("chrome.exe", true, false), c("Spotify.exe", true, true)];
+        let all = [c("chrome.exe", true, Kind::Other), c("Spotify.exe", true, Kind::Known)];
         assert_eq!(choose(&all, "", "chrome.exe"), "Spotify.exe");
-        assert_eq!(choose(&all, "", "Spotify.exe"), "Spotify.exe");
     }
 
     #[test]
     fn automatic_prefers_paused_music_over_playing_browser() {
-        let all = [c("chrome.exe", true, false), c("Yandex.Music", false, true)];
+        let all = [c("chrome.exe", true, Kind::Other), c("Yandex.Music", false, Kind::Known)];
         assert_eq!(choose(&all, "", "chrome.exe"), "Yandex.Music");
     }
 
     #[test]
     fn without_music_keeps_windows_current() {
-        let all = [c("chrome.exe", true, false), c("firefox.exe", false, false)];
+        let all = [c("chrome.exe", true, Kind::Other), c("firefox.exe", false, Kind::Other)];
         assert_eq!(choose(&all, "", "firefox.exe"), "firefox.exe");
         assert_eq!(choose(&all, "", "missing"), "chrome.exe");
     }
 
     #[test]
     fn preferred_app_wins_while_present() {
-        let all = [c("Spotify.exe", true, true), c("chrome.exe", true, false), c("AIMP.exe", false, true)];
+        let all = [c("Spotify.exe", true, Kind::Known), c("chrome.exe", true, Kind::Other), c("AIMP.exe", false, Kind::Known)];
         assert_eq!(choose(&all, "AIMP.exe", "Spotify.exe"), "AIMP.exe");
         assert_eq!(choose(&all, "chrome.exe", "Spotify.exe"), "chrome.exe");
     }
 
     #[test]
     fn preferred_falls_back_to_automatic_when_gone() {
-        let all = [c("chrome.exe", true, false), c("Spotify.exe", false, true)];
+        let all = [c("chrome.exe", true, Kind::Other), c("Spotify.exe", false, Kind::Known)];
         assert_eq!(choose(&all, "AIMP.exe", "chrome.exe"), "Spotify.exe");
-        let only_browser = [c("chrome.exe", true, false)];
+        let only_browser = [c("chrome.exe", true, Kind::Other)];
         assert_eq!(choose(&only_browser, "AIMP.exe", "chrome.exe"), "chrome.exe");
     }
 

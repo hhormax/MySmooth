@@ -138,6 +138,8 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 let act = Act::Set(std::rc::Rc::new(move |c| c.pill.media_player = app.clone()));
                 v.push(i(if on { g::CHECK } else { NONE }, &label, act));
             }
+            // Right-click on the media pill used to open this; keep it one click away.
+            v.extend([None, i(g::APPS, tr("Bar menu"), Act::Open(What::Menu(Menu::Bar)))]);
             v
         }
         Menu::Power => vec![

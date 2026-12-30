@@ -264,6 +264,8 @@ impl App {
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
+        // Before the media thread's first Sessions, so a saved choice is not raced past.
+        media::prefer(&st.cfg.pill.media_player);
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -335,7 +337,9 @@ impl App {
             quit: false,
         };
         a.tidy();
+        // Re-apply and nudge Sessions in case the thread already ran once before prefer above.
         media::prefer(&a.st.cfg.pill.media_player);
+        let _ = a.to.media.send(media::Cmd::Sessions);
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
