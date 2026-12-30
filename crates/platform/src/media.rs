@@ -319,7 +319,8 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 let chosen = if !media_pick::automatic(&prefer) { of(&prefer) } else { None }.or_else(|| picked.as_ref().and_then(|p| of(p))).or_else(|| {
                     let current = m.GetCurrentSession().ok();
                     let current_app = current.as_ref().map(name).unwrap_or_default();
-                    let want = media_pick::choose(&apps_of(&all), "", &current_app);
+                    let apps = apps_of(&all);
+                    let want = media_pick::choose(&apps, "", &current_app);
                     of(want).or(current)
                 });
                 // Drop a temporary cycle once that app is gone, so automatic can pick again.
