@@ -127,6 +127,16 @@ Not everything that changes the volume is a key. A gesture on the touchpad goes 
 appears and the volume changes at the same moment, the window is hidden and the pill speaks instead (`core/bubble.rs`). One without the other is
 somebody else's business: a program that sets the volume by itself, or the brightness, which has the same window.
 
+## The language of the keyboard
+
+Windows has one for every thread, so the label tells about the thread that is typed into (`platform/keyboard.rs`). That is not always the
+one the window belongs to: an app from the Store sits in a frame of somebody else, and a console says it belongs to the program in it. For
+the console, the window of its input method knows better.
+
+No message tells other programs of a change. The hook gives a hint after the keys that may have made one, the shell hook of Windows sends
+`HSHELL_LANGUAGE`, and another window in front is a reason too. Each time a thread of its own looks twice, 60 and 240 ms later. How an input
+method writes (あ or A) has to be asked of the other window; that waits 100 ms at most, and only happens for languages that have such a thing.
+
 ## Handing on the keyboard
 
 Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,
