@@ -119,6 +119,27 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend([None, i(g::SETTINGS, tr("Language settings"), Act::Url("ms-settings:regionlanguage".into()))]);
             v
         }
+        Menu::Media => {
+            let chosen = st.cfg.pill.media_player.as_str();
+            let auto = chosen.is_empty();
+            let mut v = vec![i(if auto { g::CHECK } else { NONE }, tr("Automatic (music first)"), Act::Set(std::rc::Rc::new(|c| c.pill.media_player.clear())))];
+            let mut apps: Vec<_> = st.players.iter().map(|p| p.app.clone()).collect();
+            if !chosen.is_empty() && !apps.iter().any(|a| a == chosen) {
+                apps.push(chosen.to_string());
+            }
+            apps.sort();
+            apps.dedup();
+            if !apps.is_empty() {
+                v.push(None);
+            }
+            for app in apps {
+                let on = !auto && chosen == app;
+                let label = super::home::player_name(st, &app);
+                let act = Act::Set(std::rc::Rc::new(move |c| c.pill.media_player = app.clone()));
+                v.push(i(if on { g::CHECK } else { NONE }, &label, act));
+            }
+            v
+        }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),

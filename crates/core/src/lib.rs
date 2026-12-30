@@ -13,6 +13,7 @@ pub mod ics;
 pub mod keyboard;
 pub mod layout;
 pub mod looks;
+pub mod media_pick;
 pub mod quickadd;
 pub mod release;
 pub mod removal;

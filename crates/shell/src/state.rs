@@ -70,6 +70,8 @@ pub enum Menu {
     Language,
     /// The layouts of the keyboard to choose from.
     Keyboard,
+    /// Which media app the pill follows.
+    Media,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),

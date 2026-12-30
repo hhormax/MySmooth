@@ -144,12 +144,21 @@ pub struct Config {
     pub bar: Bar,
     pub status: Status,
     pub home: Home,
+    pub pill: PillCfg,
     pub weather: WeatherCfg,
     pub search: SearchCfg,
     pub alerts: Alerts,
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+}
+
+/// What the centre pill follows for music.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PillCfg {
+    /// Empty: automatic (music players before browsers and video). Else the AUMID Windows uses for that app.
+    pub media_player: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -397,6 +406,11 @@ impl Default for Home {
         Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
+impl Default for PillCfg {
+    fn default() -> Self {
+        Self { media_player: String::new() }
+    }
+}
 impl Default for WeatherCfg {
     fn default() -> Self {
         Self { town: None, units: Units::Celsius }
@@ -463,6 +477,7 @@ impl Config {
             bar: section(&t, "bar"),
             status: section(&t, "status"),
             home: section(&t, "home"),
+            pill: section(&t, "pill"),
             weather: section(&t, "weather"),
             search: section(&t, "search"),
             alerts: section(&t, "alerts"),
@@ -496,6 +511,7 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
+        self.pill.media_player = self.pill.media_player.trim().to_string();
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
@@ -609,5 +625,16 @@ mod tests {
         let c = Config::parse("[bar]\norder = [\"devices\", \"status\", \"pill\", \"apps\"]\n");
         assert!(c.bar.order.contains(&Island::Devices));
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+
+    #[test]
+    fn media_player_choice_round_trips_and_defaults_to_automatic() {
+        assert!(Config::default().pill.media_player.is_empty());
+        let c = Config::parse("[pill]\nmedia_player = \"Spotify.exe\"\n");
+        assert_eq!(c.pill.media_player, "Spotify.exe");
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        assert!(Config::parse("[pill]\nmedia_player = \"  \"\n").pill.media_player.is_empty());
+        // An old file without [pill] keeps working.
+        assert!(Config::parse("[home]\nmedia = true\n").pill.media_player.is_empty());
     }
 }

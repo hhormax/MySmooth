@@ -335,6 +335,7 @@ impl App {
             quit: false,
         };
         a.tidy();
+        media::prefer(&a.st.cfg.pill.media_player);
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
@@ -2220,6 +2221,10 @@ impl App {
         }
         if was.status.keyboard != now.status.keyboard {
             self.look_at_keyboard();
+        }
+        if was.pill.media_player != now.pill.media_player {
+            media::prefer(&now.pill.media_player);
+            let _ = self.to.media.send(media::Cmd::Sessions);
         }
         if now.reads_notifications() != self.to.notes.is_some() {
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));

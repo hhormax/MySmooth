@@ -1,8 +1,9 @@
 //! What is playing, from whichever app plays it.
 use crate::image::{self, Pixels};
 use crate::Post;
+use smooth_core::media_pick::{self, Candidate};
 use std::sync::mpsc::{channel, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use windows::core::*;
 use windows::Foundation::TypedEventHandler;
@@ -11,6 +12,45 @@ use windows::Storage::Streams::*;
 
 type Session = GlobalSystemMediaTransportControlsSession;
 type Manager = GlobalSystemMediaTransportControlsSessionManager;
+
+/// Sticky choice from settings: empty means automatic (music first).
+static PREFER: Mutex<String> = Mutex::new(String::new());
+
+/// Whose session the pill should prefer. Empty restores automatic music-first selection.
+pub fn prefer(app: &str) {
+    *PREFER.lock().unwrap() = app.trim().to_string();
+}
+
+fn name(s: &Session) -> String {
+    s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default()
+}
+
+fn playing(s: &Session) -> bool {
+    s.GetPlaybackInfo().ok().and_then(|i| i.PlaybackStatus().ok()).is_some_and(|s| s == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+}
+
+/// Music by the name Windows gave the session, or by the playback type when Windows knows.
+fn music_session(s: &Session) -> bool {
+    let app = name(s);
+    if media_pick::looks_like_music(&app) {
+        return true;
+    }
+    s.GetPlaybackInfo()
+        .ok()
+        .and_then(|i| i.PlaybackType().ok())
+        .and_then(|r| r.Value().ok())
+        .is_some_and(|t| t == windows::Media::MediaPlaybackType::Music)
+}
+
+fn candidates(all: &[Session]) -> Vec<Candidate> {
+    all.iter()
+        .map(|s| {
+            let app = name(s);
+            Candidate { playing: playing(s), music: music_session(s), app }
+        })
+        .filter(|c| !c.app.is_empty())
+        .collect()
+}
 
 #[derive(Clone, Debug)]
 pub struct Track {
@@ -271,13 +311,31 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                     post_players(players.clone());
                 }
             }
-            let name = |s: &Session| s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
             if cmd == Cmd::Other && all.len() > 1 {
                 let at = watch.as_ref().and_then(|w| all.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
                 picked = Some(name(&all[(at + 1) % all.len()]));
             }
             if matches!(cmd, Cmd::Sessions | Cmd::Other) || watch.is_none() {
-                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| m.GetCurrentSession().ok());
+                let prefer = PREFER.lock().unwrap().clone();
+                let of = |app: &str| all.iter().find(|s| name(s) == app).cloned();
+                // A sticky choice wins while that app still has a session; otherwise music first, else Windows' current.
+                let chosen = if !media_pick::automatic(&prefer) {
+                    of(&prefer)
+                } else {
+                    None
+                }
+                .or_else(|| picked.as_ref().and_then(|p| of(p)))
+                .or_else(|| {
+                    let current = m.GetCurrentSession().ok();
+                    let current_app = current.as_ref().map(name).unwrap_or_default();
+                    let list = candidates(&all);
+                    let want = media_pick::choose(&list, &prefer, &current_app);
+                    of(want).or(current)
+                });
+                // Drop a temporary cycle once that app is gone, so automatic can pick again.
+                if picked.as_ref().is_some_and(|p| of(p).is_none()) {
+                    picked = None;
+                }
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());
