@@ -987,7 +987,16 @@ impl App {
             Msg::Key(k) => self.key(k),
             Msg::Players(players) => {
                 st.players = players;
-                self.dirty |= topic::PLAYERS;
+                let mut known = st.cfg.pill.media_known.clone();
+                for p in &st.players {
+                    smooth_core::media_pick::remember(&mut known, &p.app, 20);
+                }
+                if known != st.cfg.pill.media_known {
+                    st.cfg.pill.media_known = known;
+                    self.unsaved.config = true;
+                    self.after(Tick::Save, 400);
+                }
+                self.dirty |= topic::PLAYERS | topic::PILL;
             }
             Msg::Track(t) => {
                 let new = t.as_ref().and_then(|t| t.cover.clone());
@@ -2226,9 +2235,12 @@ impl App {
         if was.status.keyboard != now.status.keyboard {
             self.look_at_keyboard();
         }
-        if was.pill.media_player != now.pill.media_player {
-            media::prefer(&now.pill.media_player);
-            let _ = self.to.media.send(media::Cmd::Sessions);
+        if was.pill.media_player != now.pill.media_player || was.pill.media_known != now.pill.media_known {
+            if was.pill.media_player != now.pill.media_player {
+                media::prefer(&now.pill.media_player);
+                let _ = self.to.media.send(media::Cmd::Sessions);
+            }
+            self.dirty |= topic::PLAYERS | topic::PILL | topic::MEDIA | topic::VIEW;
         }
         if now.reads_notifications() != self.to.notes.is_some() {
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));

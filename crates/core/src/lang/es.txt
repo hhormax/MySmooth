@@ -86,7 +86,6 @@ No notifications = Sin notificaciones
 Enjoy the quiet = Disfruta del silencio
 Another player = Otro reproductor
 Media player = Reproductor
-Automatic (music first) = Automático (música primero)
 Which app the media pill follows = Qué aplicación mostrar en esta ventana
 Choose a player = Elegir un reproductor
 Bar menu = Menú de la barra

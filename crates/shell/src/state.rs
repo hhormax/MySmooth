@@ -604,6 +604,11 @@ impl State {
             own
         }
     }
+    /// Manual player pick with a live session (playing or paused).
+    pub fn sticky_media(&self) -> bool {
+        let want = self.cfg.pill.media_player.as_str();
+        !want.is_empty() && self.track.as_ref().is_some_and(|t| t.app == want)
+    }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
@@ -622,6 +627,9 @@ impl State {
         } else if self.timer.is_some() {
             Pill::Timer
         } else if self.track.as_ref().is_some_and(|t| t.playing) {
+            Pill::Media
+        } else if self.sticky_media() {
+            // A manual pick stays on the pill even while paused — calendar/agents must not hide it.
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
             Pill::Next(start, title.into())
@@ -727,5 +735,30 @@ mod tests {
         st.now = d.at(23 * 60 + 30);
         st.own = vec![own("Birthday", d.add(1).at(0))];
         assert_eq!(st.next_event(), None);
+    }
+    #[test]
+    fn a_chosen_player_keeps_the_pill_while_paused() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let d = Date::new(2026, 12, 24);
+        st.now = d.at(14 * 60 + 30);
+        st.own = vec![OwnEvent { title: "Dentist".into(), start: d.at(15 * 60) }];
+        st.cfg.pill.media_player = "Spotify.exe".into();
+        st.track = Some(os::media::Track {
+            app: "Spotify.exe".into(),
+            title: "Song".into(),
+            artist: "A".into(),
+            cover: None,
+            playing: false,
+            position: 0.0,
+            duration: 100.0,
+            at: Instant::now(),
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+            sources: 1,
+        });
+        assert_eq!(st.pill(), Pill::Media);
+        st.cfg.pill.media_player.clear();
+        assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into()));
     }
 }

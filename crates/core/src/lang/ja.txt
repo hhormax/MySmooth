@@ -86,7 +86,6 @@ No notifications = 通知はありません
 Enjoy the quiet = 静かなひとときを
 Another player = 別のプレーヤー
 Media player = メディアプレーヤー
-Automatic (music first) = 自動（音楽を優先）
 Which app the media pill follows = この窓に表示するアプリ
 Choose a player = プレーヤーを選ぶ
 Bar menu = バーのメニュー

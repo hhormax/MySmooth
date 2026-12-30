@@ -86,7 +86,6 @@ No notifications = 沒有通知
 Enjoy the quiet = 享受片刻寧靜
 Another player = 其他播放器
 Media player = 媒體播放器
-Automatic (music first) = 自動（優先音樂）
 Which app the media pill follows = 此視窗要顯示哪個應用程式
 Choose a player = 選擇播放器
 Bar menu = 列的功能表

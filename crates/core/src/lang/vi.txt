@@ -87,7 +87,6 @@ No notifications = Không có thông báo
 Enjoy the quiet = Tận hưởng sự yên tĩnh
 Another player = Trình phát khác
 Media player = Trình phát
-Automatic (music first) = Tự động (ưu tiên nhạc)
 Which app the media pill follows = Ứng dụng nào hiện trong cửa sổ này
 Choose a player = Chọn trình phát
 Bar menu = Menu thanh

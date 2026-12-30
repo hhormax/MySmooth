@@ -157,8 +157,10 @@ pub struct Config {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PillCfg {
-    /// Empty: automatic (music players before browsers and video). Else the AUMID Windows uses for that app.
+    /// Empty: automatic (Windows' current session). Else the AUMID Windows uses for that app.
     pub media_player: String,
+    /// Apps the user has seen or picked, so the menu can offer them when idle.
+    pub media_known: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -507,6 +509,14 @@ impl Config {
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
         self.pill.media_player = self.pill.media_player.trim().to_string();
+        self.pill.media_known.retain(|a| !a.trim().is_empty());
+        for a in &mut self.pill.media_known {
+            *a = a.trim().to_string();
+        }
+        self.pill.media_known.dedup();
+        if self.pill.media_known.len() > 20 {
+            self.pill.media_known.truncate(20);
+        }
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
@@ -625,11 +635,14 @@ mod tests {
     #[test]
     fn media_player_choice_round_trips_and_defaults_to_automatic() {
         assert!(Config::default().pill.media_player.is_empty());
-        let c = Config::parse("[pill]\nmedia_player = \"Spotify.exe\"\n");
+        assert!(Config::default().pill.media_known.is_empty());
+        let c = Config::parse("[pill]\nmedia_player = \"Spotify.exe\"\nmedia_known = [\"Spotify.exe\", \"AIMP.exe\"]\n");
         assert_eq!(c.pill.media_player, "Spotify.exe");
+        assert_eq!(c.pill.media_known, ["Spotify.exe", "AIMP.exe"]);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
         assert!(Config::parse("[pill]\nmedia_player = \"  \"\n").pill.media_player.is_empty());
         // An old file without [pill] keeps working.
         assert!(Config::parse("[home]\nmedia = true\n").pill.media_player.is_empty());
+        assert!(Config::parse("[home]\nmedia = true\n").pill.media_known.is_empty());
     }
 }

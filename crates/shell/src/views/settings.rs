@@ -300,17 +300,17 @@ fn rows(l: &mut List, p: Page) {
         Page::Home => {
             l.section(tr("What the pill opens"));
             l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
-            if cfg.home.media {
-                let auto = cfg.pill.media_player.is_empty();
-                let label = if auto { tr("Automatic (music first)").to_string() } else { super::home::player_name(st, &cfg.pill.media_player) };
-                let widest = st
-                    .players
-                    .iter()
-                    .map(|p| l.ui.p.measure(&super::home::player_name(st, &p.app), 13.0, 600))
-                    .chain([l.ui.p.measure(tr("Automatic (music first)"), 13.0, 600), l.ui.p.measure(&label, 13.0, 600)])
-                    .fold(0.0, f32::max);
-                l.select(tr("Media player"), tr("Which app the media pill follows"), &label, widest, Menu::Media);
-            }
+            // Always shown — picking the capsule app must not depend on the Home media card.
+            let auto = cfg.pill.media_player.is_empty();
+            let label = if auto { tr("Automatic").to_string() } else { super::home::player_label(st, &cfg.pill.media_player) };
+            let live: Vec<_> = st.players.iter().map(|p| p.app.clone()).collect();
+            let apps = smooth_core::media_pick::menu_apps(&live, &cfg.pill.media_known, &cfg.pill.media_player);
+            let widest = apps
+                .iter()
+                .map(|a| l.ui.p.measure(&super::home::player_label(st, a), 13.0, 600))
+                .chain([l.ui.p.measure(tr("Automatic"), 13.0, 600), l.ui.p.measure(&label, 13.0, 600)])
+                .fold(0.0, f32::max);
+            l.select(tr("Media player"), tr("Which app the media pill follows"), &label, widest, Menu::Media);
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);

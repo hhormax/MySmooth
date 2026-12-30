@@ -149,6 +149,15 @@ pub fn player_name(st: &State, source: &str) -> String {
     }
 }
 
+/// App name, plus the current track title when that app is the one we are watching.
+pub fn player_label(st: &State, source: &str) -> String {
+    let name = player_name(st, source);
+    match st.track.as_ref().filter(|t| t.app == source && !t.title.is_empty()) {
+        Some(t) => format!("{name} — {}", t.title),
+        None => name,
+    }
+}
+
 fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
@@ -170,10 +179,8 @@ fn media(ui: &mut Ui, r: Rect) {
     }
     a.cut_left(14.0);
     let mut top = a.cut_top(40.0);
-    if t.sources > 1 || !st.players.is_empty() {
-        let b = top.cut_right(30.0);
-        ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Choose a player"), Act::Open(What::Menu(Menu::Media)));
-    }
+    let b = top.cut_right(30.0);
+    ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Choose a player"), Act::Open(What::Menu(Menu::Media)));
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
