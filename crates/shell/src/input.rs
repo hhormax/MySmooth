@@ -611,9 +611,7 @@ impl App {
         if bar {
             // Fine wheels send many small steps.
             self.turned += delta;
-            let on_keyboard = place
-                .and_then(|p| self.screens[n].spot(slot, p))
-                .is_some_and(|(s, _)| matches!(s.act, Act::Open(What::Menu(Menu::Keyboard))));
+            let on_keyboard = place.and_then(|p| self.screens[n].spot(slot, p)).is_some_and(|(s, _)| matches!(s.act, Act::Open(What::Menu(Menu::Keyboard))));
             if on_keyboard {
                 let steps = self.turned / 120;
                 if steps != 0 {

@@ -385,7 +385,9 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     let h = Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) };
                     let language = LANGUAGE.load(Relaxed);
                     if language > 0 && may_change_language(k.vkCode as u16, down, h, language > 1) {
-                        STATE.with_borrow(|(_, post)| post.iter().for_each(|p| p(Key::Language)));
+                        if let Some(p) = post.as_ref() {
+                            p(Key::Language);
+                        }
                     }
                     m.agree(k.vkCode as u16, h, k.time);
                     if on.switching && !m.alt && !held(VK_MENU) {

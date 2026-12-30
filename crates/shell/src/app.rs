@@ -24,7 +24,6 @@ use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
 use smooth_platform::{audio, keyboard, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
-use std::sync::atomic::Ordering::Relaxed;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -525,13 +524,7 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [
-            self.st.volume_until,
-            self.st.keyboard_until,
-            self.st.toast.as_ref().map(|t| t.until),
-            self.st.code.as_ref().map(|c| c.until),
-            self.st.shot.map(|s| s.until),
-        ];
+        let ends = [self.st.volume_until, self.st.keyboard_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
