@@ -302,11 +302,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
             if cfg.home.media {
                 let auto = cfg.pill.media_player.is_empty();
-                let label = if auto {
-                    tr("Automatic (music first)").to_string()
-                } else {
-                    super::home::player_name(st, &cfg.pill.media_player)
-                };
+                let label = if auto { tr("Automatic (music first)").to_string() } else { super::home::player_name(st, &cfg.pill.media_player) };
                 let widest = st
                     .players
                     .iter()

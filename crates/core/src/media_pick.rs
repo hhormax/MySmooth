@@ -183,7 +183,7 @@ pub fn classify(app: &str, playback_is_music: bool) -> Kind {
 /// - Non-empty `preferred` that is still among the candidates wins.
 /// - Otherwise: playing Known → any Known → playing Typed → any Typed →
 ///   Windows `current` if present → any playing → first → `current`.
-pub fn choose<'a>(candidates: &'a [Candidate], preferred: &str, current: &str) -> &'a str {
+pub fn choose<'a>(candidates: &'a [Candidate], preferred: &str, current: &'a str) -> &'a str {
     if candidates.is_empty() {
         return current;
     }
@@ -192,9 +192,7 @@ pub fn choose<'a>(candidates: &'a [Candidate], preferred: &str, current: &str) -
             return &c.app;
         }
     }
-    let pick = |kind: Kind, need_playing: bool| {
-        candidates.iter().find(|c| c.kind == kind && (!need_playing || c.playing)).map(|c| c.app.as_str())
-    };
+    let pick = |kind: Kind, need_playing: bool| candidates.iter().find(|c| c.kind == kind && (!need_playing || c.playing)).map(|c| c.app.as_str());
     if let Some(a) = pick(Kind::Known, true) {
         return a;
     }
@@ -295,16 +293,9 @@ mod tests {
 
     #[test]
     fn known_music_outranks_typed_music() {
-        let all = [
-            c("chrome.exe", true, Kind::Other),
-            c("UnknownPlayer.exe", true, Kind::Typed),
-            c("Spotify.exe", false, Kind::Known),
-        ];
+        let all = [c("chrome.exe", true, Kind::Other), c("UnknownPlayer.exe", true, Kind::Typed), c("Spotify.exe", false, Kind::Known)];
         assert_eq!(choose(&all, "", "chrome.exe"), "Spotify.exe");
-        let playing_typed_and_known = [
-            c("UnknownPlayer.exe", true, Kind::Typed),
-            c("AIMP.exe", true, Kind::Known),
-        ];
+        let playing_typed_and_known = [c("UnknownPlayer.exe", true, Kind::Typed), c("AIMP.exe", true, Kind::Known)];
         assert_eq!(choose(&playing_typed_and_known, "", "UnknownPlayer.exe"), "AIMP.exe");
     }
 

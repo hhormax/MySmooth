@@ -40,11 +40,7 @@ fn playing(s: &Session) -> bool {
 }
 
 fn playback_is_music(s: &Session) -> bool {
-    s.GetPlaybackInfo()
-        .ok()
-        .and_then(|i| i.PlaybackType().ok())
-        .and_then(|r| r.Value().ok())
-        .is_some_and(|t| t == windows::Media::MediaPlaybackType::Music)
+    s.GetPlaybackInfo().ok().and_then(|i| i.PlaybackType().ok()).and_then(|r| r.Value().ok()).is_some_and(|t| t == windows::Media::MediaPlaybackType::Music)
 }
 
 fn candidates(all: &[Session]) -> Vec<Candidate> {
@@ -334,13 +330,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 let prefer = PREFER.lock().unwrap().app.clone();
                 let of = |app: &str| all.iter().find(|s| name(s) == app).cloned();
                 // A sticky choice wins while that app still has a session; otherwise music first, else Windows' current.
-                let chosen = if !media_pick::automatic(&prefer) {
-                    of(&prefer)
-                } else {
-                    None
-                }
-                .or_else(|| picked.as_ref().and_then(|p| of(p)))
-                .or_else(|| {
+                let chosen = if !media_pick::automatic(&prefer) { of(&prefer) } else { None }.or_else(|| picked.as_ref().and_then(|p| of(p))).or_else(|| {
                     let current = m.GetCurrentSession().ok();
                     let current_app = current.as_ref().map(name).unwrap_or_default();
                     let list = candidates(&all);
