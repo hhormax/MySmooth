@@ -154,7 +154,7 @@ pub struct Config {
 }
 
 /// What the centre pill follows for music.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PillCfg {
     /// Empty: automatic (music players before browsers and video). Else the AUMID Windows uses for that app.
@@ -404,11 +404,6 @@ impl Default for Status {
 impl Default for Home {
     fn default() -> Self {
         Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
-    }
-}
-impl Default for PillCfg {
-    fn default() -> Self {
-        Self { media_player: String::new() }
     }
 }
 impl Default for WeatherCfg {

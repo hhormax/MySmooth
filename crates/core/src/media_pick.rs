@@ -18,12 +18,6 @@ pub struct Candidate {
     pub kind: Kind,
 }
 
-impl Candidate {
-    pub fn music(&self) -> bool {
-        self.kind != Kind::Other
-    }
-}
-
 /// Empty means automatic: prefer music players over browsers and video.
 pub fn automatic(preferred: &str) -> bool {
     preferred.trim().is_empty()
