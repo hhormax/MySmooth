@@ -13,6 +13,12 @@ fn texts(file: &str) -> impl Iterator<Item = (&str, &str)> {
 }
 
 fn main() {
+    // Fork releases stamp a build number without touching Cargo.toml (keeps upstream merges clean).
+    println!("cargo:rerun-if-env-changed=MYSMOOTH_BUILD");
+    let build = env::var("MYSMOOTH_BUILD").unwrap_or_else(|_| "0".into());
+    assert!(build.bytes().all(|b| b.is_ascii_digit()), "MYSMOOTH_BUILD must be digits, got {build:?}");
+    println!("cargo:rustc-env=MYSMOOTH_BUILD={build}");
+
     println!("cargo:rerun-if-changed=src/lang");
     let out = env::var("OUT_DIR").expect("cargo says where to");
     let write = |name: String, what: &[u8]| fs::write(Path::new(&out).join(name), what).expect("the packed languages can be written");

@@ -1,60 +1,123 @@
+# Publishes a MySmooth GitHub Release on every green push to main (x64 only).
+# Version = upstream Cargo version + fork build: v0.7.2.1, v0.7.2.2, …
 name: release
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions: {}
 
+concurrency:
+  # Serialize publishes so two pushes cannot claim the same fork build number.
+  group: mysmooth-release
+  cancel-in-progress: false
+
 env:
-  TAG: ${{ github.ref_name }}
+  RUSTFLAGS: -Dwarnings -Ctarget-feature=+crt-static
 
 jobs:
+  check:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: release-check-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked --keep-going
+      - run: cargo test --workspace --locked
+
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.ver.outputs.base }}
+      build: ${{ steps.ver.outputs.build }}
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: ver
+        run: |
+          set -euo pipefail
+          base=$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)
+          [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          max=0
+          while IFS= read -r tag; do
+            if [[ "$tag" == "v$base" ]]; then
+              continue
+            fi
+            if [[ "$tag" =~ ^v${base//./\.}\.([0-9]+)$ ]]; then
+              n="${BASH_REMATCH[1]}"
+              if (( n > max )); then max=$n; fi
+            fi
+          done < <(gh release list --limit 200 --json tagName --jq '.[].tagName')
+          build=$((max + 1))
+          version="$base.$build"
+          tag="v$version"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Next MySmooth release: $tag"
+
   # Everything that runs code of others, such as the build scripts of libraries, happens here and may only read.
   build:
-    strategy:
-      matrix:
-        include:
-          - { os: windows-latest, file: smooth.exe }
-          - { os: windows-11-arm, file: smooth-arm64.exe }
-    runs-on: ${{ matrix.os }}
-    # Nobody waits for a version because the one for ARM64 did not work out.
-    continue-on-error: ${{ matrix.file != 'smooth.exe' }}
+    needs: [check, version]
+    runs-on: windows-latest
     permissions:
       contents: read
     defaults:
       run:
         shell: bash
+    env:
+      MYSMOOTH_BUILD: ${{ needs.version.outputs.build }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: The tag, the program and the changelog agree
+      - name: Release notes (upstream changelog + MySmooth line)
         run: |
-          v="${TAG#v}"
-          grep -qx "version = \"$v\"" Cargo.toml
-          awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          set -euo pipefail
+          base="${{ needs.version.outputs.base }}"
+          build="${{ needs.version.outputs.build }}"
+          {
+            awk -v v="$base" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md
+            echo
+            echo "MySmooth additions: keyboard language indicator, per-app media quiet list (\`pill.quiet\`/\`media_known\`), BatteryHub Devices island. Fork build $build of upstream $base."
+          } > notes.md
           grep -q '[^[:space:]]' notes.md
       - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo test --workspace --locked
       - run: cargo build --release --locked -p smooth-shell
       - name: It says what it should
-        run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
+        run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth $VERSION"
       - name: It starts on a fresh Windows, without the Visual C++ runtime
         run: "! grep -aqi vcruntime140 target/release/smooth.exe"
-      - run: mkdir out && cp target/release/smooth.exe "out/$FILE" && cd out && sha256sum -t "$FILE" > "$FILE.sha256"
-        env:
-          FILE: ${{ matrix.file }}
-      - if: matrix.file == 'smooth.exe'
-        run: cp notes.md out
+      - run: mkdir out && cp target/release/smooth.exe notes.md out && cd out && sha256sum -t smooth.exe > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ matrix.file }}
+          name: release
           path: out
           if-no-files-found: error
 
   # Only this may write, and it runs nothing but the steps below.
   publish:
-    needs: build
+    needs: [build, version]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -63,35 +126,27 @@ jobs:
       artifact-metadata: write
     env:
       GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-*
-          merge-multiple: true
+          name: release
           path: out
-      - run: cat smooth*.sha256 > SHA256SUMS.txt && sha256sum --check --strict SHA256SUMS.txt
+      - run: sha256sum --check --strict SHA256SUMS.txt
         working-directory: out
+      # Provenance is for this fork (hhormax/MySmooth), not upstream. The in-app updater
+      # still verifies GitHub's asset sha256 digest + URL prefix; attestations are extra
+      # supply-chain evidence for the published binaries.
       - name: Attest build provenance
         uses: actions/attest@v4
         with:
-          subject-path: out/smooth*.exe
-      # Running copies look for the file with the name for their processor, and compare it with the sum GitHub keeps.
-      # When a build that failed is run again, the version is out already and only gets the missing file.
-      - id: release
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" out/smooth*.exe out/SHA256SUMS.txt --clobber
-          else
-            gh release create "$TAG" out/smooth*.exe out/SHA256SUMS.txt --verify-tag --title "Smooth ${TAG#v}" --notes-file out/notes.md
-            echo new=true >> "$GITHUB_OUTPUT"
-          fi
-      # The version is out by now, so a Discord that does not answer must not make this look like a failure.
-      - name: Tell the Discord server
-        if: steps.release.outputs.new == 'true'
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-        run: python3 .github/announce.py "$TAG" out/notes.md
+          subject-path: out/smooth.exe
+      - run: |
+          gh release create "$TAG" out/smooth.exe out/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --title "MySmooth $VERSION" \
+            --notes-file out/notes.md
