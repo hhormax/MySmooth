@@ -110,15 +110,13 @@ pub fn install() -> Done {
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     let version = Version::own().to_string();
-    let home = home().to_string_lossy();
-    let uninstall = format!("\"{path}\" --uninstall");
     for (k, v) in [
         ("DisplayName", APP),
         ("DisplayVersion", version.as_str()),
         ("Publisher", env!("CARGO_PKG_AUTHORS")),
-        ("DisplayIcon", path.as_ref()),
-        ("InstallLocation", home.as_ref()),
-        ("UninstallString", uninstall.as_str()),
+        ("DisplayIcon", &path),
+        ("InstallLocation", &home().to_string_lossy()),
+        ("UninstallString", &format!("\"{path}\" --uninstall")),
     ] {
         util::reg_set_text(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
