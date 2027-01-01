@@ -1,9 +1,13 @@
 # Publishes a MySmooth GitHub Release on every green push to main (x64 only).
 # Version = upstream Cargo version + fork build: v0.7.2.1, v0.7.2.2, …
+# Docs-only pushes (README / markdown / docs/) do not cut a release.
 name: release
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
 permissions: {}
 
@@ -16,7 +20,42 @@ env:
   RUSTFLAGS: -Dwarnings -Ctarget-feature=+crt-static
 
 jobs:
+  # paths-ignore alone still fires when this workflow file changes (needed to land
+  # the skip). Skip publish if the push only touched docs/markdown and/or this file.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: decide
+        run: |
+          set -euo pipefail
+          before="${{ github.event.before }}"
+          if [[ -z "$before" || "$before" =~ ^0+$ ]]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "No previous SHA; publishing."
+            exit 0
+          fi
+          release=false
+          while IFS= read -r f; do
+            [[ -z "$f" ]] && continue
+            case "$f" in
+              *.md|docs/*|.github/workflows/release.yml) ;;
+              *) release=true; break ;;
+            esac
+          done < <(git diff --name-only "$before" "$GITHUB_SHA")
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Should release: $release"
+
   check:
+    needs: [gate]
+    if: needs.gate.outputs.release == 'true'
     runs-on: windows-latest
     permissions:
       contents: read
@@ -37,6 +76,8 @@ jobs:
       - run: cargo test --workspace --locked
 
   version:
+    needs: [gate]
+    if: needs.gate.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
