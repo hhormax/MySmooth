@@ -120,26 +120,8 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v
         }
         Menu::Media => {
-            let chosen = st.cfg.pill.media_player.as_str();
-            let auto = chosen.is_empty();
-            let mut v = vec![i(if auto { g::CHECK } else { NONE }, tr("Automatic"), Act::Set(std::rc::Rc::new(|c| c.pill.media_player.clear())))];
-            let live: Vec<_> = st.players.iter().map(|p| p.app.clone()).collect();
-            let apps = smooth_core::media_pick::menu_apps(&live, &st.cfg.pill.media_known, chosen);
-            if !apps.is_empty() {
-                v.push(None);
-            }
-            for app in apps {
-                let on = !auto && chosen == app;
-                let label = super::home::player_label(st, &app);
-                let act = Act::Set(std::rc::Rc::new(move |c| {
-                    smooth_core::media_pick::remember(&mut c.pill.media_known, &app, 20);
-                    c.pill.media_player = app.clone();
-                }));
-                v.push(i(if on { g::CHECK } else { NONE }, &label, act));
-            }
-            // Right-click on the pill opens this; keep the bar menu one click away.
-            v.extend([None, i(g::APPS, tr("Bar menu"), Act::Open(What::Menu(Menu::Bar)))]);
-            v
+            // Right-click on the pill: open the checkbox list in settings, keep the bar menu one click away.
+            vec![i(g::SETTINGS, tr("Media apps"), Act::Open(What::Settings(Page::Home))), None, i(g::APPS, tr("Bar menu"), Act::Open(What::Menu(Menu::Bar)))]
         }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),

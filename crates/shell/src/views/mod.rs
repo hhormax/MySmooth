@@ -65,7 +65,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Switcher => tr("Switch windows").into(),
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
         What::Menu(Menu::Keyboard) => tr("Keyboard language").into(),
-        What::Menu(Menu::Media) => tr("Media player").into(),
+        What::Menu(Menu::Media) => tr("Media apps").into(),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),

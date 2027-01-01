@@ -264,8 +264,8 @@ impl App {
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
-        // Before the media thread's first Sessions, so a saved choice is not raced past.
-        media::prefer(&st.cfg.pill.media_player);
+        // Before the media thread's first Sessions, so a saved ignore list is not raced past.
+        media::ignore(&st.cfg.pill.media_ignored);
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -337,8 +337,8 @@ impl App {
             quit: false,
         };
         a.tidy();
-        // Re-apply and nudge Sessions in case the thread already ran once before prefer above.
-        media::prefer(&a.st.cfg.pill.media_player);
+        // Re-apply and nudge Sessions in case the thread already ran once before ignore above.
+        media::ignore(&a.st.cfg.pill.media_ignored);
         let _ = a.to.media.send(media::Cmd::Sessions);
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
@@ -2235,9 +2235,9 @@ impl App {
         if was.status.keyboard != now.status.keyboard {
             self.look_at_keyboard();
         }
-        if was.pill.media_player != now.pill.media_player || was.pill.media_known != now.pill.media_known {
-            if was.pill.media_player != now.pill.media_player {
-                media::prefer(&now.pill.media_player);
+        if was.pill.media_ignored != now.pill.media_ignored || was.pill.media_known != now.pill.media_known {
+            if was.pill.media_ignored != now.pill.media_ignored {
+                media::ignore(&now.pill.media_ignored);
                 let _ = self.to.media.send(media::Cmd::Sessions);
             }
             self.dirty |= topic::PLAYERS | topic::PILL | topic::MEDIA | topic::VIEW;

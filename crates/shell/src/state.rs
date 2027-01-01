@@ -70,7 +70,7 @@ pub enum Menu {
     Language,
     /// The layouts of the keyboard to choose from.
     Keyboard,
-    /// Which media app the pill follows.
+    /// Shortcut to the media-apps list in settings, plus the bar menu.
     Media,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
@@ -604,11 +604,6 @@ impl State {
             own
         }
     }
-    /// Manual player pick with a live session (playing or paused).
-    pub fn sticky_media(&self) -> bool {
-        let want = self.cfg.pill.media_player.as_str();
-        !want.is_empty() && self.track.as_ref().is_some_and(|t| t.app == want)
-    }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
@@ -627,9 +622,6 @@ impl State {
         } else if self.timer.is_some() {
             Pill::Timer
         } else if self.track.as_ref().is_some_and(|t| t.playing) {
-            Pill::Media
-        } else if self.sticky_media() {
-            // A manual pick stays on the pill even while paused — calendar/agents must not hide it.
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
             Pill::Next(start, title.into())
@@ -737,12 +729,11 @@ mod tests {
         assert_eq!(st.next_event(), None);
     }
     #[test]
-    fn a_chosen_player_keeps_the_pill_while_paused() {
+    fn a_paused_track_yields_to_the_next_calendar_event() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
         st.now = d.at(14 * 60 + 30);
         st.own = vec![OwnEvent { title: "Dentist".into(), start: d.at(15 * 60) }];
-        st.cfg.pill.media_player = "Spotify.exe".into();
         st.track = Some(os::media::Track {
             app: "Spotify.exe".into(),
             title: "Song".into(),
@@ -757,8 +748,8 @@ mod tests {
             can_seek: true,
             sources: 1,
         });
-        assert_eq!(st.pill(), Pill::Media);
-        st.cfg.pill.media_player.clear();
         assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into()));
+        st.track.as_mut().unwrap().playing = true;
+        assert_eq!(st.pill(), Pill::Media);
     }
 }

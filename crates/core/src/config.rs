@@ -153,14 +153,14 @@ pub struct Config {
     pub ai: Ai,
 }
 
-/// What the centre pill follows for music.
+/// Which media apps the centre pill may show.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PillCfg {
-    /// Empty: automatic (Windows' current session). Else the AUMID Windows uses for that app.
-    pub media_player: String,
-    /// Apps the user has seen or picked, so the menu can offer them when idle.
+    /// Apps that have produced a media session (kept so settings work while idle).
     pub media_known: Vec<String>,
+    /// Unchecked in settings — never shown in the pill (AUMIDs).
+    pub media_ignored: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -508,14 +508,19 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
-        self.pill.media_player = self.pill.media_player.trim().to_string();
-        self.pill.media_known.retain(|a| !a.trim().is_empty());
-        for a in &mut self.pill.media_known {
-            *a = a.trim().to_string();
+        for list in [&mut self.pill.media_known, &mut self.pill.media_ignored] {
+            list.retain(|a| !a.trim().is_empty());
+            for a in list.iter_mut() {
+                *a = a.trim().to_string();
+            }
+            list.dedup();
         }
-        self.pill.media_known.dedup();
         if self.pill.media_known.len() > 20 {
             self.pill.media_known.truncate(20);
+        }
+        // Ignored apps outlive the known MRU so a forgotten Chrome stays hidden when it returns.
+        if self.pill.media_ignored.len() > 40 {
+            self.pill.media_ignored.truncate(40);
         }
     }
     pub fn load(path: &Path) -> Config {
@@ -633,16 +638,20 @@ mod tests {
     }
 
     #[test]
-    fn media_player_choice_round_trips_and_defaults_to_automatic() {
-        assert!(Config::default().pill.media_player.is_empty());
+    fn media_ignore_list_round_trips_and_defaults_empty() {
         assert!(Config::default().pill.media_known.is_empty());
-        let c = Config::parse("[pill]\nmedia_player = \"Spotify.exe\"\nmedia_known = [\"Spotify.exe\", \"AIMP.exe\"]\n");
-        assert_eq!(c.pill.media_player, "Spotify.exe");
-        assert_eq!(c.pill.media_known, ["Spotify.exe", "AIMP.exe"]);
+        assert!(Config::default().pill.media_ignored.is_empty());
+        let c = Config::parse("[pill]\nmedia_known = [\"Spotify.exe\", \"AIMP.exe\", \"chrome.exe\"]\nmedia_ignored = [\"chrome.exe\"]\n");
+        assert_eq!(c.pill.media_known, ["Spotify.exe", "AIMP.exe", "chrome.exe"]);
+        assert_eq!(c.pill.media_ignored, ["chrome.exe"]);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
-        assert!(Config::parse("[pill]\nmedia_player = \"  \"\n").pill.media_player.is_empty());
-        // An old file without [pill] keeps working.
-        assert!(Config::parse("[home]\nmedia = true\n").pill.media_player.is_empty());
+        // An old sticky media_player field is ignored; an old file without [pill] keeps working.
+        let old = Config::parse("[pill]\nmedia_player = \"Spotify.exe\"\nmedia_known = [\"Spotify.exe\"]\n");
+        assert!(old.pill.media_ignored.is_empty());
+        assert_eq!(old.pill.media_known, ["Spotify.exe"]);
         assert!(Config::parse("[home]\nmedia = true\n").pill.media_known.is_empty());
+        assert!(Config::parse("[home]\nmedia = true\n").pill.media_ignored.is_empty());
+        let dirty = Config::parse("[pill]\nmedia_ignored = [\"  chrome.exe  \", \"chrome.exe\", \"\"]\n");
+        assert_eq!(dirty.pill.media_ignored, ["chrome.exe"]);
     }
 }

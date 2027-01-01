@@ -14,20 +14,20 @@ type Session = GlobalSystemMediaTransportControlsSession;
 type Manager = GlobalSystemMediaTransportControlsSessionManager;
 
 #[derive(Clone, Default)]
-struct Prefer {
-    /// Empty means automatic: Windows' current session.
-    app: String,
-    /// Bumped on every `prefer` so the media loop drops a temporary `picked`.
+struct Ignore {
+    /// AUMIDs unchecked in settings — never watched for the pill.
+    apps: Vec<String>,
+    /// Bumped on every `ignore` so the media loop drops a temporary `picked`.
     gen: u64,
 }
 
-/// Sticky choice from settings.
-static PREFER: Mutex<Prefer> = Mutex::new(Prefer { app: String::new(), gen: 0 });
+/// Apps the pill must not follow.
+static IGNORE: Mutex<Ignore> = Mutex::new(Ignore { apps: Vec::new(), gen: 0 });
 
-/// Whose session the pill should prefer. Empty restores automatic (Windows current) and clears a temporary cycle.
-pub fn prefer(app: &str) {
-    let mut g = PREFER.lock().unwrap();
-    g.app = app.trim().to_string();
+/// Replace the ignored-app list from settings and clear a temporary cycle.
+pub fn ignore(apps: &[String]) {
+    let mut g = IGNORE.lock().unwrap();
+    g.apps = apps.iter().map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect();
     g.gen = g.gen.wrapping_add(1);
 }
 
@@ -267,7 +267,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         }));
         let mut watch: Option<Watch> = None;
         let mut picked: Option<String> = None;
-        let mut prefer_gen = 0u64;
+        let mut ignore_gen = 0u64;
         let mut song = (String::new(), String::new(), None);
         let mut last: Option<Track> = None;
         let mut cmd = Cmd::Sessions;
@@ -299,31 +299,32 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                     post_players(players.clone());
                 }
             }
-            if cmd == Cmd::Other && all.len() > 1 {
-                let at = watch.as_ref().and_then(|w| all.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
-                picked = Some(name(&all[(at + 1) % all.len()]));
+            let (ignored, gen) = {
+                let g = IGNORE.lock().unwrap();
+                (g.apps.clone(), g.gen)
+            };
+            // A new ignore() list drops a temporary cycle from Cmd::Other.
+            if gen != ignore_gen {
+                ignore_gen = gen;
+                picked = None;
             }
-            // A new prefer() (including Automatic) drops a temporary cycle from Cmd::Other.
-            {
-                let g = PREFER.lock().unwrap();
-                if g.gen != prefer_gen {
-                    prefer_gen = g.gen;
-                    picked = None;
-                }
+            let allowed: Vec<Session> = all.iter().filter(|s| !media_pick::is_ignored(&name(s), &ignored)).cloned().collect();
+            if cmd == Cmd::Other && allowed.len() > 1 {
+                let at = watch.as_ref().and_then(|w| allowed.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
+                picked = Some(name(&allowed[(at + 1) % allowed.len()]));
             }
-            // Re-choose on Players too: a preferred app can return without a Sessions event.
+            // Re-choose on Players too: an allowed app can start without a Sessions event.
             if matches!(cmd, Cmd::Sessions | Cmd::Other | Cmd::Players) || watch.is_none() {
-                let prefer = PREFER.lock().unwrap().app.clone();
-                let of = |app: &str| all.iter().find(|s| name(s) == app).cloned();
-                // Sticky choice while that app has a session; otherwise Automatic = Windows current.
-                let chosen = if !media_pick::automatic(&prefer) { of(&prefer) } else { None }.or_else(|| picked.as_ref().and_then(|p| of(p))).or_else(|| {
+                let of = |app: &str| allowed.iter().find(|s| name(s) == app).cloned();
+                let chosen = picked.as_ref().and_then(|p| of(p)).or_else(|| {
                     let current = m.GetCurrentSession().ok();
                     let current_app = current.as_ref().map(name).unwrap_or_default();
-                    let apps = apps_of(&all);
-                    let want = media_pick::choose(&apps, "", &current_app);
-                    of(want).or(current)
+                    let apps = media_pick::filter(&apps_of(&all), &ignored);
+                    let playing: Vec<_> = players.iter().filter(|p| p.playing).map(|p| p.app.clone()).collect();
+                    let want = media_pick::choose(&apps, &playing, &current_app);
+                    want.and_then(of)
                 });
-                // Drop a temporary cycle once that app is gone, so automatic can pick again.
+                // Drop a temporary cycle once that app is gone or ignored.
                 if picked.as_ref().is_some_and(|p| of(p).is_none()) {
                     picked = None;
                 }

@@ -300,22 +300,40 @@ fn rows(l: &mut List, p: Page) {
         Page::Home => {
             l.section(tr("What the pill opens"));
             l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
-            // Always shown — picking the capsule app must not depend on the Home media card.
-            let auto = cfg.pill.media_player.is_empty();
-            let label = if auto { tr("Automatic").to_string() } else { super::home::player_label(st, &cfg.pill.media_player) };
-            let live: Vec<_> = st.players.iter().map(|p| p.app.clone()).collect();
-            let apps = smooth_core::media_pick::menu_apps(&live, &cfg.pill.media_known, &cfg.pill.media_player);
-            let widest = apps
-                .iter()
-                .map(|a| l.ui.p.measure(&super::home::player_label(st, a), 13.0, 600))
-                .chain([l.ui.p.measure(tr("Automatic"), 13.0, 600), l.ui.p.measure(&label, 13.0, 600)])
-                .fold(0.0, f32::max);
-            l.select(tr("Media player"), tr("Which app the media pill follows"), &label, widest, Menu::Media);
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
             l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
             l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
+            l.section(tr("Media in the pill"));
+            l.note(tr("Apps that played media appear here. Uncheck one and the pill ignores it."));
+            let live: Vec<_> = st.players.iter().map(|p| p.app.clone()).collect();
+            let apps = smooth_core::media_pick::list_apps(&live, &cfg.pill.media_known);
+            if apps.is_empty() {
+                l.note(tr("No media apps yet"));
+            }
+            for app in apps {
+                let label = super::home::player_label(st, &app);
+                let shown = !smooth_core::media_pick::is_ignored(&app, &cfg.pill.media_ignored);
+                let live_now = live.iter().any(|a| a == &app);
+                let sub = if !shown {
+                    tr("Hidden from the pill")
+                } else if live_now {
+                    tr("Show in the pill")
+                } else {
+                    tr("Not playing now")
+                };
+                let key = app.clone();
+                l.switch(
+                    &label,
+                    sub,
+                    shown,
+                    Act::Set(Rc::new(move |c| {
+                        let on = !smooth_core::media_pick::is_ignored(&key, &c.pill.media_ignored);
+                        smooth_core::media_pick::set_shown(&mut c.pill.media_ignored, &mut c.pill.media_known, &key, !on, 20);
+                    })),
+                );
+            }
             l.section(tr("Focus"));
             l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
         }
