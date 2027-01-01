@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  RUSTFLAGS: -Dwarnings
+  # These replace the flags in .cargo/config.toml, so what is there is here too.
+  RUSTFLAGS: -Dwarnings -Ctarget-feature=+crt-static
 
 jobs:
   check:
@@ -34,15 +35,26 @@ jobs:
 
   # Downloadable smooth.exe from the Actions tab (Artifacts → smooth-x64).
   release:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    # ARM runners are not always available on forks; x64 is what the PR needs.
+    continue-on-error: ${{ matrix.arch == 'arm64' }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked -p smooth-shell
       - run: target\release\smooth.exe --version
+      - name: It starts on a fresh Windows, without the Visual C++ runtime
+        shell: bash
+        run: "! grep -aqi vcruntime140 target/release/smooth.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: smooth-x64
+          name: smooth-${{ matrix.arch }}
           path: target/release/smooth.exe
           if-no-files-found: error
           retention-days: 14
