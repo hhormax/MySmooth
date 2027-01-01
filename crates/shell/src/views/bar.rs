@@ -528,7 +528,7 @@ fn hub_devices(st: &State) -> Vec<smooth_core::batteryhub::Device> {
     devices_from_tray(st.tray.iter().map(|t| TrayHint { pin_key: &t.pin_key, tip: &t.tip, hidden: t.hidden }), &known)
 }
 
-fn device_glyph(kind: smooth_core::batteryhub::Kind) -> char {
+fn hub_device_glyph(kind: smooth_core::batteryhub::Kind) -> char {
     use smooth_core::batteryhub::Kind;
     match kind {
         Kind::Phone => g::PHONE,
@@ -565,7 +565,7 @@ fn devices(f: &mut Flow, st: &State) {
         };
         // Outline phone/mouse glyphs need a touch more size than filled battery bars to stay
         // legible next to the percent (matches BatteryHub's own strip proportions).
-        f.icon(device_glyph(d.kind), 16.0, if d.asleep { c.dim } else { color });
+        f.icon(hub_device_glyph(d.kind), 16.0, if d.asleep { c.dim } else { color });
         f.gap(6.0);
         f.sized(&smooth_core::i18n::percent(d.percent), "88%", 13.0, 600, if d.asleep { c.dim } else { color });
     }

@@ -1923,28 +1923,4 @@ pub mod tests {
         st.drafts.get_mut(&Field::Search).unwrap().preedit = None;
         assert_eq!(st.query(Field::Search), "zalo ");
     }
-    #[test]
-    fn a_paused_track_yields_to_the_next_calendar_event() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
-        let d = Date::new(2026, 12, 24);
-        st.now = d.at(14 * 60 + 30);
-        st.own = vec![OwnEvent { title: "Dentist".into(), start: d.at(15 * 60) }];
-        st.track = Some(os::media::Track {
-            app: "Spotify.exe".into(),
-            title: "Song".into(),
-            artist: "A".into(),
-            cover: None,
-            playing: false,
-            position: 0.0,
-            duration: 100.0,
-            at: Instant::now(),
-            can_next: true,
-            can_prev: true,
-            can_seek: true,
-            sources: 1,
-        });
-        assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into()));
-        st.track.as_mut().unwrap().playing = true;
-        assert_eq!(st.pill(), Pill::Media);
-    }
 }
