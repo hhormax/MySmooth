@@ -2015,7 +2015,8 @@ mod tests {
             for i in Island::ALL.iter().copied() {
                 let (w, h) = size(&st, &sh, ctx, i);
                 assert_eq!(w, if i == Island::Pill { PILL_H } else { H }, "{i:?}");
-                assert!(h > 0.0 || i == Island::Tray, "{i:?}");
+                // Empty tray / BatteryHub islands take no place, same as layout hides them.
+                assert!(h > 0.0 || matches!(i, Island::Tray | Island::Devices), "{i:?}");
             }
             assert_eq!(size(&st, &sh, ctx, Island::Pill).1, pill_slot(&st, &sh));
             // Pointed at it says all, and is as wide as on a bar that lies.
