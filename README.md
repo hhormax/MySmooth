@@ -1,8 +1,6 @@
 # MySmooth
 
-Сборка [Smooth](https://github.com/fursonek/smooth) — оболочки для Windows 11, которая заменяет панель задач, с несколькими дополнительными возможностями.
-
-**Скачать:** [smooth.exe](https://github.com/hhormax/MySmooth/releases/latest/download/smooth.exe) · [все релизы](https://github.com/hhormax/MySmooth/releases)
+**Скачать:** [smooth.exe](https://github.com/hhormax/MySmooth/releases/latest/download/smooth.exe)
 
 ## Что добавлено
 
